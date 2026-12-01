@@ -114,6 +114,10 @@ export const en: DefaultTheme.Config = {
             text: 'v1',
             items: [
               {
+                link: '/changelog/paper/v1.7.3',
+                text: 'v1.7.3',
+              },
+              {
                 link: '/changelog/paper/v1.7.2',
                 text: 'v1.7.2',
               },
