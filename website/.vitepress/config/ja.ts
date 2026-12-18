@@ -120,6 +120,10 @@ export const ja: DefaultTheme.Config = {
             text: 'v1',
             items: [
               {
+                link: '/ja/changelog/paper/v1.7.4',
+                text: 'v1.7.4',
+              },
+              {
                 link: '/ja/changelog/paper/v1.7.3',
                 text: 'v1.7.3',
               },
