@@ -162,6 +162,10 @@ export const ja: DefaultTheme.Config = {
             text: 'v1',
             items: [
               {
+                link: '/ja/changelog/velocity/v1.4.3',
+                text: 'v1.4.3',
+              },
+              {
                 link: '/ja/changelog/velocity/v1.4.2',
                 text: 'v1.4.2',
               },
