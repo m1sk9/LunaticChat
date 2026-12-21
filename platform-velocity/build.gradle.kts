@@ -39,10 +39,10 @@ dependencies {
     api(project(":engine"))
 
     // Velocity-specific dependencies
-    compileOnly("com.velocitypowered:velocity-api:4.3.1")
+    compileOnly("com.velocitypowered:velocity-api:4.4.0")
 
     // Test dependencies
-    testImplementation("com.velocitypowered:velocity-api:4.3.1")
+    testImplementation("com.velocitypowered:velocity-api:4.4.0")
     testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 }
