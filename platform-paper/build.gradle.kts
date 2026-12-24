@@ -44,8 +44,8 @@ dependencies {
     // Paper-specific dependencies
     compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("io.ktor:ktor-client-core:3.6.2") // Google IME client, update check
-    implementation("io.ktor:ktor-client-cio:3.6.2")
+    implementation("io.ktor:ktor-client-core:3.6.3") // Google IME client, update check
+    implementation("io.ktor:ktor-client-cio:3.6.3")
     implementation("com.charleskorn.kaml:kaml:0.104.0") // YAML configuration
     implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0") // Annotation processing
 
