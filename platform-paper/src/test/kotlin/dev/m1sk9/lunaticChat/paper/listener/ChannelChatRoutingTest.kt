@@ -2,13 +2,17 @@ package dev.m1sk9.lunaticChat.paper.listener
 
 import dev.m1sk9.lunaticChat.engine.chat.channel.ChannelRole
 import dev.m1sk9.lunaticChat.engine.debug.DebugLogger
+import dev.m1sk9.lunaticChat.engine.settings.PlayerChatSettings
 import dev.m1sk9.lunaticChat.paper.TestUtils
 import dev.m1sk9.lunaticChat.paper.chat.channel.ChannelManager
 import dev.m1sk9.lunaticChat.paper.chat.channel.ChannelStorage
 import dev.m1sk9.lunaticChat.paper.chat.handler.ChannelMessageHandler
 import dev.m1sk9.lunaticChat.paper.config.key.ChannelChatFeatureConfig
+import dev.m1sk9.lunaticChat.paper.converter.RomanjiConverter
 import dev.m1sk9.lunaticChat.paper.i18n.LanguageManager
+import dev.m1sk9.lunaticChat.paper.settings.PlayerSettingsManager
 import dev.m1sk9.lunaticChat.paper.velocity.CrossServerChatManager
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -16,6 +20,7 @@ import io.mockk.unmockkStatic
 import io.mockk.verify
 import io.papermc.paper.chat.ChatRenderer
 import io.papermc.paper.event.player.AsyncChatEvent
+import kotlinx.coroutines.CancellationException
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.chat.SignedMessage
 import net.kyori.adventure.text.Component
@@ -66,6 +71,11 @@ class ChannelChatRoutingTest {
             config = ChannelChatFeatureConfig(enabled = true),
         )
     private val gate = ChannelChatGate(plugin)
+    private val romajiConverter = mockk<RomanjiConverter> { coEvery { convert(any()) } throws CancellationException("shutting down") }
+    private val settingsManager =
+        mockk<PlayerSettingsManager> {
+            every { getSettings(any()) } answers { PlayerChatSettings(uuid = firstArg(), japaneseConversionEnabled = false) }
+        }
 
     /** What a legacy MONITOR listener such as DiscordSRV would forward. */
     private val forwarded = mutableListOf<String>()
@@ -96,8 +106,8 @@ class ChannelChatRoutingTest {
                         DebugLogger.Disabled,
                     ),
                 channelChatGate = gate,
-                romajiConverter = null,
-                settingsManager = mockk(relaxed = true),
+                romajiConverter = romajiConverter,
+                settingsManager = settingsManager,
                 crossServerChatManager = crossServerChatManager,
                 languageManager = languageManager,
             )
@@ -124,6 +134,19 @@ class ChannelChatRoutingTest {
         assertEquals(1, bob.channelMessages("secret"))
         assertEquals(0, carol.channelMessages("secret"))
         assertEquals(emptyList(), forwarded)
+    }
+
+    @Test
+    fun `a channel message whose conversion throws does not fall through to global chat`() {
+        every { settingsManager.getSettings(aliceId) } returns PlayerChatSettings(uuid = aliceId, japaneseConversionEnabled = true)
+
+        val result = chat(alice, "secret")
+
+        assertTrue(result.isCancelled)
+        assertTrue(result.viewers().isEmpty())
+        assertEquals("", result.text())
+        assertEquals(emptyList(), forwarded)
+        verify(exactly = 0) { crossServerChatManager.sendGlobalMessage(any(), any(), any()) }
     }
 
     @Test
@@ -368,7 +391,8 @@ class ChannelChatRoutingTest {
         ).apply { isCancelled = cancelled }
     }
 
-    private fun post(event: Event) = event.handlers.registeredListeners.forEach { it.callEvent(event) }
+    /** Like Paper's event manager, a listener that throws does not stop the ones after it. */
+    private fun post(event: Event) = event.handlers.registeredListeners.forEach { runCatching { it.callEvent(event) } }
 
     private fun onLegacy(
         priority: EventPriority,
