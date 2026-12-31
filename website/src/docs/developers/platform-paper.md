@@ -130,9 +130,15 @@ The details that look arbitrary are not:
 
 - **`MONITOR` rather than `HIGHEST`** — a cancellation is a single flag. If a mute plugin ran after the gate, its cancellation could not be told apart and step 2 would undo it
 - **Step 2 is registered in `onLoad`** — for the same reason it must run before every other `LOWEST` listener. `EventListenerRegistry` withdraws it when channel chat is disabled
-- **The route is fixed in step 1** — joining or leaving a channel in between must not turn a hidden channel message into global chat
+- **The route is fixed in step 1** — joining or leaving a channel in between must not turn a hidden channel message into global chat. This covers only a message whose legacy event has been posted: Paper processes one player's messages one at a time, and a queued message is routed by the sender's channel at the time its turn comes
 
-What remains visible or broken: listeners on `AsyncPlayerChatEvent` below `MONITOR` can still read channel messages, and a mute that cancels at `MONITOR`, or on Paper's synchronous `PlayerChatEvent`, does not stop channel chat. `ChannelChatGate` can be deleted once Paper removes `AsyncPlayerChatEvent`.
+What remains visible or broken:
+
+- Listeners on `AsyncPlayerChatEvent` below `MONITOR`, or at `MONITOR` but registered before LunaticChat, can still read channel messages
+- A mute that cancels at `MONITOR` after LunaticChat, or on Paper's synchronous `PlayerChatEvent`, does not stop channel chat, and a filter there does not apply if it uses `ignoreCancelled = true`
+- If a plugin calls `Player#chat` on the server thread and another plugin makes someone else chat from within the resulting `PlayerChatEvent`, the outer channel message is lost. It does not leak
+
+`ChannelChatGate` can be deleted once Paper removes `AsyncPlayerChatEvent`.
 
 ### Direct messages (DirectMessageHandler)
 

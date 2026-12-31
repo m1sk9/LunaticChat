@@ -52,14 +52,17 @@ The `!` and any space following it are stripped before the message is sent, so i
 
 ## Messages That Cannot Be Delivered
 
-If you leave a channel, or are kicked or banned from it, right after sending a message, the message may not have been delivered yet. It is then discarded, and only you are told. It is never sent to global chat instead. The same applies when the channel is deleted. If you only switch channels, the message still goes to the channel it was written for.
+The server decides where a message goes when it starts processing it, not when you send it. If you leave the channel, or are kicked or banned from it, while the message is being processed, the message is discarded and only you are told. The same applies when the channel is deleted. If you only switch channels, the message still goes to the channel that was active when processing started.
+
+> [!WARNING]
+> Messages from one player are processed one at a time. If you send several in a row, the later ones wait, for example while Japanese conversion runs. A waiting message goes wherever you are when its turn comes: if you have left the channel or been removed from it, and no other channel is active, it goes to **global chat**. If you have switched channels, it goes to the new channel.
 
 ## Other Chat Plugins
 
 Channel messages are hidden from plugins that relay or record chat, such as DiscordSRV, and mute and filter plugins apply to channel chat as they do to global chat. The exceptions depend on which event and priority the other plugin uses:
 
-- A plugin that reads `AsyncPlayerChatEvent` before the `MONITOR` priority can still see channel messages
-- A plugin that mutes by cancelling `AsyncPlayerChatEvent` at `MONITOR`, or the synchronous `PlayerChatEvent`, does not stop channel messages
+- A plugin that reads `AsyncPlayerChatEvent` before the `MONITOR` priority, or at `MONITOR` but registered before LunaticChat, can still see channel messages
+- A plugin that mutes by cancelling `AsyncPlayerChatEvent` at `MONITOR` after LunaticChat, or the synchronous `PlayerChatEvent`, does not stop channel messages. A filter in the same places does not apply either if it uses `ignoreCancelled = true`
 - A plugin that mutes or filters on `AsyncChatEvent` at `MONITOR`, or at `HIGHEST` after LunaticChat, runs once the channel message has already been delivered
 
 ## Roles and Permissions
