@@ -50,6 +50,18 @@ The `!` and any space following it are stripped before the message is sent, so i
 > [!NOTE]
 > The prefix is handled by the chat listener, which is only registered when channel chat, cross-server global chat, or Japanese conversion is enabled. If all three are disabled, a leading `!` stays in the message exactly as typed.
 
+## Messages That Cannot Be Delivered
+
+If you leave a channel, or are kicked or banned from it, right after sending a message, the message may not have been delivered yet. It is then discarded, and only you are told. It is never sent to global chat instead. The same applies when the channel is deleted. If you only switch channels, the message still goes to the channel it was written for.
+
+## Other Chat Plugins
+
+Channel messages are hidden from plugins that relay or record chat, such as DiscordSRV, and mute and filter plugins apply to channel chat as they do to global chat. The exceptions depend on which event and priority the other plugin uses:
+
+- A plugin that reads `AsyncPlayerChatEvent` before the `MONITOR` priority can still see channel messages
+- A plugin that mutes by cancelling `AsyncPlayerChatEvent` at `MONITOR`, or the synchronous `PlayerChatEvent`, does not stop channel messages
+- A plugin that mutes or filters on `AsyncChatEvent` at `MONITOR`, or at `HIGHEST` after LunaticChat, runs once the channel message has already been delivered
+
 ## Roles and Permissions
 
 Channels have three roles.

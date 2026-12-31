@@ -21,7 +21,7 @@ paper 側は「Bukkit / Folia という現実」を吸収するアダプタと�
 
 ### ライフサイクル
 
-`onEnable` の流れは次の通りです．
+`onLoad` では，チャンネルチャットのキャンセルを戻すリスナーだけを先に登録します ([旧イベントからチャンネルチャットを隠す](#旧イベントからチャンネルチャットを隠す-channelchatgate)を参照)．`onEnable` の流れは次の通りです．
 
 1. `saveDefaultConfig()` → `ConfigManager` で `LunaticChatConfiguration` を生成し，`MessageFormatHolder` と `ConfigurationReloader` を構築
 2. `HttpClient(CIO)` と `PluginCoroutineScope` を初期化
@@ -105,19 +105,34 @@ config フラグ
 
 ### ルーティング (PlayerChatListener)
 
-チャットの振り分けはここが担い，**「ローカル (チャンネル) か，グローバル (プロキシ経由の可能性) か」** を決めます．`AsyncChatEvent` を `EventPriority.HIGHEST, ignoreCancelled = true` でフックします．
+チャットの振り分けはここが担い，**「ローカル (チャンネル) か，グローバル (プロキシ経由の可能性) か」** を決めます．`AsyncChatEvent` を `EventPriority.HIGHEST` でフックし，他のプラグインがキャンセルしたメッセージには触れません．
 
 処理の流れ:
 
-1. メッセージを plain text 化し，先頭の `!` (グローバル強制プレフィックス) を判定する
-2. `!` のみで本文が空なら，イベントをキャンセルして終了する (空メッセージを流さない)
+1. `ChannelChatGate` がこのメッセージに対して決めた行き先を受け取る．先頭が `!` か，アクティブチャンネルがなければグローバル，それ以外はアクティブチャンネル
+2. グローバルなら `!` を取り除く．本文が空になったら，イベントをキャンセルして終了する (空メッセージを流さない)
 3. 送信者の設定でローマ字変換が有効なら `convertWithRomaji` を通す
-4. `channelManager.getPlayerChannel()` でアクティブチャンネルの有無を判定する
 
 分岐:
 
-- **アクティブチャンネルあり かつ `!` なし** → `event.isCancelled = true` ＋ `viewers().clear()` ＋ `message(empty)` で通常チャットを止め，`ChannelMessageHandler.sendChannelMessage()` に流す (サーバーローカル完結)
-- **それ以外** (チャンネル未所属 or `!` プレフィックス) → `handleGlobalChat()`．velocity cross-server が有効なら `CrossServerChatManager.sendGlobalMessage()` へ送りつつ通常チャットも表示，無効なら通常チャットのみ
+- **チャンネル** → `event.isCancelled = true` ＋ `viewers().clear()` ＋ `message(empty)` で通常チャットを止め，`ChannelMessageHandler.sendChannelMessage()` に流す (サーバーローカル完結)
+- **グローバル** → `handleGlobalChat()`．velocity cross-server が有効なら `CrossServerChatManager.sendGlobalMessage()` へ送りつつ通常チャットも表示，無効なら通常チャットのみ
+
+### 旧イベントからチャンネルチャットを隠す (ChannelChatGate)
+
+Paper は，非推奨の `AsyncPlayerChatEvent` を `MONITOR` まで配り終えてから `AsyncChatEvent` を作ります．後者だけをキャンセルしても，前者を聞くプラグインにはチャンネルのメッセージがすべて見えます．DiscordSRV は既定でこちらを使います．`ChannelChatGate` は次の 3 段階でこれを防ぎます．Paper は 1 つのメッセージを同じスレッドで処理するため，行き先はスレッドごとに受け渡します．
+
+1. `AsyncPlayerChatEvent` の `MONITOR`: 行き先を決めて覚え，チャンネルチャットならイベントをキャンセルする
+2. `AsyncChatEvent` の `LOWEST`: そのキャンセルを戻す．`AsyncChatEvent` を使うミュートやフィルターのプラグインは普段どおり動く
+3. `AsyncChatEvent` の `HIGHEST`: `PlayerChatListener` が行き先を受け取って配信し，改めてイベントをキャンセルする
+
+次の点には理由があります．
+
+- **`HIGHEST` ではなく `MONITOR`** — キャンセルは真偽値 1 つしかない．ミュートのプラグインが後から動くと，そのキャンセルを区別できず，手順 2 で取り消してしまう
+- **手順 2 は `onLoad` で登録する** — 同じ理由で，他のどの `LOWEST` リスナーよりも先に動く必要がある．チャンネルチャットが無効なら `EventListenerRegistry` が取り下げる
+- **行き先は手順 1 で固定する** — 途中でチャンネルに出入りしても，隠したメッセージがグローバルチャットに流れないようにする
+
+残る制限: `AsyncPlayerChatEvent` を `MONITOR` より前で聞くプラグインには，チャンネルのメッセージが見えます．また，`MONITOR` でキャンセルするミュートと，Paper の同期イベント `PlayerChatEvent` でのミュートは，チャンネルチャットを止められません．Paper が `AsyncPlayerChatEvent` を削除したら，`ChannelChatGate` ごと削除できます．
 
 ### ダイレクトメッセージ (DirectMessageHandler)
 
@@ -127,7 +142,7 @@ config フラグ
 
 ### チャンネルチャット (ChannelMessageHandler)
 
-`sendChannelMessage()` は `channelManager.getPlayerChannelContext()` でアクティブチャンネルを解決し (無ければ何もしない)，spy 配信 (送信者とメンバーを除外) → チャンネルメンバー全員への配信＋受信者通知音 → ログ有効時は engine の `ChannelMessageLogEntry.create()` で NDJSON ログ，という順で処理します．
+`sendChannelMessage()` は，メッセージが書かれたチャンネルの ID を受け取り，送信者がまだメンバーかを確かめます．メンバーでないか，チャンネルがなくなっていれば何も配信せず，`PlayerChatListener` が送信者だけに知らせます．チャンネルを切り替えただけの場合や切断した場合はメンバーのままなので，元のチャンネルに届けます．その後，spy 配信 (送信者とメンバーを除外) → チャンネルメンバー全員への配信＋受信者通知音 → ログ有効時は engine の `ChannelMessageLogEntry.create()` で NDJSON ログ，という順で処理します．
 
 チャンネルの状態管理そのものは `chat/channel` パッケージが担います．
 
@@ -138,7 +153,7 @@ config フラグ
 
 ## リスナー登録
 
-- `EventListenerRegistry` (`object`) — `SpyPermissionManager` と `PlayerPresenceListener` は常時，`PlayerChatListener` は channel / velocity cross-server / romaji のいずれかが有効なときだけ登録する (ここも Feature Gating)
+- `EventListenerRegistry` (`object`) — `SpyPermissionManager` と `PlayerPresenceListener` は常時，`PlayerChatListener` は channel / velocity cross-server / romaji のいずれかが有効なときだけ登録する (ここも Feature Gating)．`ChannelChatGate` はチャンネルチャットが有効なときだけ使う
 - `PlayerPresenceListener` — Join でアップデート通知・nightly 警告・アクティブチャンネル復元通知，Quit で DM 参照クリア＋アクティブチャンネル解除＋設定保存
 - `SpyPermissionManager` (`object : Listener`) — `Spy` 権限保持者をキャッシュし (登録時にオンライン全員から構築し，以後は join/quit したプレイヤーのみ更新)，配信の直前に権限を再確認する．DM・チャンネルハンドラが参照する
 
