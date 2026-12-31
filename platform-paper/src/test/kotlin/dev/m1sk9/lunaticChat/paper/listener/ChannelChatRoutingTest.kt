@@ -48,7 +48,11 @@ import kotlin.test.assertTrue
  * Runs messages through the real handler lists in the order Paper's ChatProcessor uses: the legacy
  * event through MONITOR first, then AsyncChatEvent, which inherits its body and cancellation.
  */
-@Suppress("DEPRECATION")
+@Suppress(
+    // Deprecated on purpose: the tests post AsyncPlayerChatEvent and listen to it as DiscordSRV does.
+    // With AsyncChatEvent alone they could not notice a leak.
+    "DEPRECATION",
+)
 class ChannelChatRoutingTest {
     private val aliceId = TestUtils.createTestUUID(1)
     private val bobId = TestUtils.createTestUUID(2)

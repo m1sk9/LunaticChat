@@ -71,6 +71,8 @@ class ChannelChatGate(
     /** Withdraws [reserveRelease], for a server that turns out not to use channel chat. */
     fun close() = AsyncChatEvent.getHandlerList().unregister(releaseListener)
 
+    // Deprecated on purpose: DiscordSRV and others read AsyncPlayerChatEvent, and listening to
+    // AsyncChatEvent instead would not hide anything from them.
     @Suppress("DEPRECATION")
     fun open(channelManager: ChannelManager) {
         plugin.server.pluginManager.registerEvent(
@@ -87,6 +89,8 @@ class ChannelChatGate(
         )
     }
 
+    // Deprecated on purpose: this is the event DiscordSRV and others read, so it is the one to cancel.
+    // AsyncChatEvent comes too late for that.
     @Suppress("DEPRECATION")
     private fun hold(
         event: AsyncPlayerChatEvent,
