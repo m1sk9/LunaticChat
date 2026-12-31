@@ -19,6 +19,16 @@ import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
+enum class ChannelDelivery {
+    DELIVERED,
+
+    /** The sender left, or was removed from, the channel after writing the message. */
+    NOT_MEMBER,
+
+    /** The channel was deleted after the message was written. */
+    CHANNEL_NOT_FOUND,
+}
+
 class ChannelMessageHandler(
     private val messageFormats: MessageFormatHolder,
     private val settingsManager: PlayerSettingsManager?,
@@ -27,14 +37,23 @@ class ChannelMessageHandler(
     private val messageLogger: ChannelMessageLogger?,
     private val debug: DebugLogger,
 ) {
+    /**
+     * Delivers [message] to the channel it was written for.
+     *
+     * That channel need not be active any more: a sender who has since switched channels or
+     * disconnected is still a member, and dropping the message or sending it to the newly active
+     * channel would both be wrong.
+     */
     fun sendChannelMessage(
         player: Player,
+        channelId: String,
         message: String,
-    ): Boolean {
+    ): ChannelDelivery {
         val playerId = player.uniqueId
         val context =
-            channelManager.getPlayerChannelContext(playerId)
-                ?: return false
+            channelManager.getChannelContext(channelId)
+                ?: return ChannelDelivery.CHANNEL_NOT_FOUND
+        if (context.members.none { it.playerId == playerId }) return ChannelDelivery.NOT_MEMBER
 
         val senderSettings = settingsManager?.getSettings(playerId)
 
@@ -86,7 +105,7 @@ class ChannelMessageHandler(
             it.logMessage(logEntry)
         }
 
-        return true
+        return ChannelDelivery.DELIVERED
     }
 
     private fun formatChannelMessage(

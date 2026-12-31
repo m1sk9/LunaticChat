@@ -25,6 +25,7 @@ import dev.m1sk9.lunaticChat.paper.config.MessageFormatHolder
 import dev.m1sk9.lunaticChat.paper.debug.DiagnosticsReport
 import dev.m1sk9.lunaticChat.paper.debug.JulDebugLogger
 import dev.m1sk9.lunaticChat.paper.i18n.LanguageManager
+import dev.m1sk9.lunaticChat.paper.listener.ChannelChatGate
 import dev.m1sk9.lunaticChat.paper.listener.EventListenerRegistry
 import dev.m1sk9.lunaticChat.paper.velocity.VelocityConnectionManager
 import io.ktor.client.HttpClient
@@ -77,6 +78,13 @@ class LunaticChat :
     // Only the Japanese conversion and update-check features make HTTP calls, and both default
     // to off, so a stock install should not pay for a CIO engine and its thread pool.
     private val httpClient = lazy { PluginHttpClient() }
+
+    private lateinit var channelChatGate: ChannelChatGate
+
+    override fun onLoad() {
+        channelChatGate = ChannelChatGate(this)
+        channelChatGate.reserveRelease()
+    }
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -241,7 +249,7 @@ class LunaticChat :
      * Registers all event listeners.
      */
     private fun registerEventListeners() {
-        EventListenerRegistry.registerAll(this, services, configuration, updateAvailable, debugLogger)
+        EventListenerRegistry.registerAll(this, services, configuration, updateAvailable, channelChatGate, debugLogger)
     }
 
     /**

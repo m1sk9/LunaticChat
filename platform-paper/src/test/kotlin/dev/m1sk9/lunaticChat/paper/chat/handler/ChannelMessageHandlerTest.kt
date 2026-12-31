@@ -27,8 +27,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class ChannelMessageHandlerTest {
     private val senderId = TestUtils.createTestUUID(1)
@@ -48,7 +46,7 @@ class ChannelMessageHandlerTest {
         every { Bukkit.getPlayer(any<UUID>()) } returns null
         every { Bukkit.getPlayer(senderId) } returns sender
         every { Bukkit.getPlayer(memberId) } returns member
-        every { channelManager.getPlayerChannelContext(senderId) } returns
+        every { channelManager.getChannelContext(channel.id) } returns
             ChannelContext(
                 channel = channel,
                 members =
@@ -70,18 +68,35 @@ class ChannelMessageHandlerTest {
     ) = ChannelMessageHandler(messageFormats, settingsManager, channelManager, languageManager, messageLogger, DebugLogger.Disabled)
 
     @Test
-    fun `a player with no active channel is not handled`() {
-        every { channelManager.getPlayerChannelContext(senderId) } returns null
+    fun `a message for a channel that no longer exists is not delivered`() {
+        every { channelManager.getChannelContext(channel.id) } returns null
 
-        assertFalse(handler().sendChannelMessage(sender, "hello"))
+        assertEquals(ChannelDelivery.CHANNEL_NOT_FOUND, handler().sendChannelMessage(sender, channel.id, "hello"))
         verify(exactly = 0) { member.sendMessage(any<Component>()) }
+    }
+
+    @Test
+    fun `a sender who is no longer a member reaches nobody and is not logged`() {
+        every { channelManager.getChannelContext(channel.id) } returns
+            ChannelContext(
+                channel = channel,
+                members = listOf(TestUtils.createTestChannelMember(channelId = channel.id, playerId = memberId)),
+            )
+        val messageLogger = mockk<ChannelMessageLogger>(relaxed = true)
+
+        assertEquals(
+            ChannelDelivery.NOT_MEMBER,
+            handler(messageLogger = messageLogger).sendChannelMessage(sender, channel.id, "hello"),
+        )
+        verify(exactly = 0) { member.sendMessage(any<Component>()) }
+        verify(exactly = 0) { messageLogger.logMessage(any()) }
     }
 
     @Test
     fun `every online member receives the message in the configured channel format`() {
         val delivered = slot<Component>()
 
-        assertTrue(handler().sendChannelMessage(sender, "hello"))
+        assertEquals(ChannelDelivery.DELIVERED, handler().sendChannelMessage(sender, channel.id, "hello"))
 
         verify { member.sendMessage(capture(delivered)) }
         assertEquals("§7[§b#general§7] §eAlice: §fhello", LegacyComponentSerializer.legacySection().serialize(delivered.captured))
@@ -92,7 +107,7 @@ class ChannelMessageHandlerTest {
         messageFormats.replace(MessageFormatConfig(channelMessageFormat = "<{channel}> {sender}: {message}"))
         val delivered = slot<Component>()
 
-        handler().sendChannelMessage(sender, "hello")
+        handler().sendChannelMessage(sender, channel.id, "hello")
 
         verify { member.sendMessage(capture(delivered)) }
         assertEquals("<general> Alice: hello", LegacyComponentSerializer.legacySection().serialize(delivered.captured))
@@ -108,7 +123,7 @@ class ChannelMessageHandlerTest {
                 worldName = "world_nether",
             )
         every { Bukkit.getPlayer(senderId) } returns owner
-        every { channelManager.getPlayerChannelContext(senderId) } returns
+        every { channelManager.getChannelContext(channel.id) } returns
             ChannelContext(
                 channel = channel,
                 members =
@@ -121,7 +136,7 @@ class ChannelMessageHandlerTest {
         messageFormats.replace(MessageFormatConfig(channelMessageFormat = "{channel_id}|{display_name}|{world}|{role}"))
         val delivered = slot<Component>()
 
-        handler().sendChannelMessage(owner, "hello")
+        handler().sendChannelMessage(owner, channel.id, "hello")
 
         verify { member.sendMessage(capture(delivered)) }
         assertEquals("ch-1|§cQueen§r|world_nether|Owner", LegacyComponentSerializer.legacySection().serialize(delivered.captured))
@@ -129,7 +144,7 @@ class ChannelMessageHandlerTest {
 
     @Test
     fun `a moderator's role renders as the moderator label`() {
-        every { channelManager.getPlayerChannelContext(senderId) } returns
+        every { channelManager.getChannelContext(channel.id) } returns
             ChannelContext(
                 channel = channel,
                 members =
@@ -142,7 +157,7 @@ class ChannelMessageHandlerTest {
         messageFormats.replace(MessageFormatConfig(channelMessageFormat = "{role}"))
         val delivered = slot<Component>()
 
-        handler().sendChannelMessage(sender, "hello")
+        handler().sendChannelMessage(sender, channel.id, "hello")
 
         verify { member.sendMessage(capture(delivered)) }
         assertEquals("Moderator", LegacyComponentSerializer.legacySection().serialize(delivered.captured))
@@ -154,7 +169,7 @@ class ChannelMessageHandlerTest {
         messageFormats.replace(MessageFormatConfig(channelMessageFormat = "{role}"))
         val delivered = slot<Component>()
 
-        handler().sendChannelMessage(sender, "hello")
+        handler().sendChannelMessage(sender, channel.id, "hello")
 
         verify { member.sendMessage(capture(delivered)) }
         assertEquals("Member", LegacyComponentSerializer.legacySection().serialize(delivered.captured))
@@ -165,7 +180,7 @@ class ChannelMessageHandlerTest {
         val offline = TestUtils.createMockPlayer(uuid = memberId, name = "Bob", isOnline = false)
         every { Bukkit.getPlayer(memberId) } returns offline
 
-        assertTrue(handler().sendChannelMessage(sender, "hello"))
+        assertEquals(ChannelDelivery.DELIVERED, handler().sendChannelMessage(sender, channel.id, "hello"))
 
         verify(exactly = 0) { offline.sendMessage(any<Component>()) }
     }
@@ -174,7 +189,7 @@ class ChannelMessageHandlerTest {
     fun `a member who left the server receives nothing`() {
         every { Bukkit.getPlayer(memberId) } returns null
 
-        assertTrue(handler().sendChannelMessage(sender, "hello"))
+        assertEquals(ChannelDelivery.DELIVERED, handler().sendChannelMessage(sender, channel.id, "hello"))
 
         verify(exactly = 0) { member.sendMessage(any<Component>()) }
     }
@@ -185,7 +200,7 @@ class ChannelMessageHandlerTest {
         every { settingsManager.getSettings(any()) } returns
             TestUtils.createTestPlayerSettings(channelMessageNotificationEnabled = true)
 
-        handler(settingsManager = settingsManager).sendChannelMessage(sender, "hello")
+        handler(settingsManager = settingsManager).sendChannelMessage(sender, channel.id, "hello")
 
         verify { sender.playSound(SoundCollector.LUNATIC_POP_SOUND) }
     }
@@ -196,7 +211,7 @@ class ChannelMessageHandlerTest {
         every { settingsManager.getSettings(any()) } returns
             TestUtils.createTestPlayerSettings(channelMessageNotificationEnabled = false)
 
-        handler(settingsManager = settingsManager).sendChannelMessage(sender, "hello")
+        handler(settingsManager = settingsManager).sendChannelMessage(sender, channel.id, "hello")
 
         verify(exactly = 0) { sender.playSound(SoundCollector.LUNATIC_POP_SOUND) }
     }
@@ -207,7 +222,7 @@ class ChannelMessageHandlerTest {
         every { settingsManager.getSettings(any()) } returns
             TestUtils.createTestPlayerSettings(channelMessageNotificationEnabled = true)
 
-        handler(settingsManager = settingsManager).sendChannelMessage(sender, "hello")
+        handler(settingsManager = settingsManager).sendChannelMessage(sender, channel.id, "hello")
 
         verify { member.playSound(SoundCollector.LUNATIC_BELL_SOUND) }
         verify(exactly = 0) { sender.playSound(SoundCollector.LUNATIC_BELL_SOUND) }
@@ -215,7 +230,7 @@ class ChannelMessageHandlerTest {
 
     @Test
     fun `no notification is played when player settings are unavailable`() {
-        handler().sendChannelMessage(sender, "hello")
+        handler().sendChannelMessage(sender, channel.id, "hello")
 
         verify(exactly = 0) { sender.playSound(any<Sound>()) }
         verify(exactly = 0) { member.playSound(any<Sound>()) }
@@ -226,7 +241,7 @@ class ChannelMessageHandlerTest {
         val messageLogger = mockk<ChannelMessageLogger>(relaxed = true)
         val entry = slot<ChannelMessageLogEntry>()
 
-        handler(messageLogger = messageLogger).sendChannelMessage(sender, "hello")
+        handler(messageLogger = messageLogger).sendChannelMessage(sender, channel.id, "hello")
 
         verify { messageLogger.logMessage(capture(entry)) }
         assertEquals(senderId.toString(), entry.captured.playerId)

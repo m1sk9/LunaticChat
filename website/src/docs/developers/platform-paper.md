@@ -21,7 +21,7 @@ Features are assembled via manual DI, without an external DI framework. The key 
 
 ### Lifecycle
 
-The `onEnable` flow:
+`onLoad` only reserves the channel chat release listener (see [Hiding channel chat from the legacy event](#hiding-channel-chat-from-the-legacy-event-channelchatgate)). The `onEnable` flow:
 
 1. `saveDefaultConfig()` → build `LunaticChatConfiguration` via `ConfigManager`, then create the `MessageFormatHolder` and the `ConfigurationReloader` over it
 2. Initialize `HttpClient(CIO)` and `PluginCoroutineScope`
@@ -105,19 +105,40 @@ The abstract base for all commands. It lazily reads the annotations on the class
 
 ### Routing (PlayerChatListener)
 
-This is where routing happens, deciding **"local (channel) vs. global (possibly via the proxy)"**. It hooks `AsyncChatEvent` at `EventPriority.HIGHEST, ignoreCancelled = true`.
+This is where routing happens, deciding **"local (channel) vs. global (possibly via the proxy)"**. It hooks `AsyncChatEvent` at `EventPriority.HIGHEST` and leaves messages cancelled by other plugins alone.
 
 Flow:
 
-1. Serialize the message to plain text and check for a leading `!` (the force-global prefix)
-2. If it is `!` with an empty body, cancel the event and return (don't emit an empty message)
+1. Take the route `ChannelChatGate` fixed for this message: a leading `!` or no active channel means global, otherwise the active channel
+2. For global chat, strip the `!`. If nothing is left, cancel the event and return (don't emit an empty message)
 3. If the sender has romaji conversion enabled, run it through `convertWithRomaji`
-4. Determine whether the player has an active channel via `channelManager.getPlayerChannel()`
 
 Branches:
 
-- **Active channel and no `!`** → `event.isCancelled = true` + `viewers().clear()` + `message(empty)` to stop normal chat, then route to `ChannelMessageHandler.sendChannelMessage()` (local to the server)
-- **Otherwise** (no active channel, or a `!` prefix) → `handleGlobalChat()`. If velocity cross-server is enabled, send to `CrossServerChatManager.sendGlobalMessage()` while also displaying normal chat; otherwise, normal chat only
+- **Channel** → `event.isCancelled = true` + `viewers().clear()` + `message(empty)` to stop normal chat, then route to `ChannelMessageHandler.sendChannelMessage()` (local to the server)
+- **Global** → `handleGlobalChat()`. If velocity cross-server is enabled, send to `CrossServerChatManager.sendGlobalMessage()` while also displaying normal chat; otherwise, normal chat only
+
+### Hiding channel chat from the legacy event (ChannelChatGate)
+
+Paper posts the deprecated `AsyncPlayerChatEvent` through `MONITOR` before it creates `AsyncChatEvent`, so cancelling only the latter shows every channel message to plugins that listen to the former. DiscordSRV does so by default. `ChannelChatGate` closes that gap in three steps, all on the one thread Paper uses for a message:
+
+1. `AsyncPlayerChatEvent` at `MONITOR`: decide the route, remember it, and cancel the event if it is channel chat
+2. `AsyncChatEvent` at `LOWEST`: lift that cancellation, so mute and filter plugins on `AsyncChatEvent` work as usual
+3. `AsyncChatEvent` at `HIGHEST`: `PlayerChatListener` takes the route, delivers, and cancels the event for good
+
+The details that look arbitrary are not:
+
+- **`MONITOR` rather than `HIGHEST`** — a cancellation is a single flag. If a mute plugin ran after the gate, its cancellation could not be told apart and step 2 would undo it
+- **Step 2 is registered in `onLoad`** — for the same reason it must run before every other `LOWEST` listener. `EventListenerRegistry` withdraws it when channel chat is disabled
+- **The route is fixed in step 1** — joining or leaving a channel in between must not turn a hidden channel message into global chat. This covers only a message whose legacy event has been posted: Paper processes one player's messages one at a time, and a queued message is routed by the sender's channel at the time its turn comes
+
+What remains visible or broken:
+
+- Listeners on `AsyncPlayerChatEvent` below `MONITOR`, or at `MONITOR` but registered before LunaticChat, can still read channel messages
+- A mute that cancels at `MONITOR` after LunaticChat, or on Paper's synchronous `PlayerChatEvent`, does not stop channel chat, and a filter there does not apply if it uses `ignoreCancelled = true`
+- If a plugin makes someone else chat, or posts an `AsyncPlayerChatEvent` for them, on the same thread between steps 1 and 2 of a channel message, that channel message is lost without a notice. It does not leak. An `AsyncPlayerChatEvent` listener at `MONITOR` that runs after LunaticChat can cause this for any message; a `PlayerChatEvent` listener can only when the channel message itself came from `Player#chat` on the server thread
+
+`ChannelChatGate` can be deleted once Paper removes `AsyncPlayerChatEvent`.
 
 ### Direct messages (DirectMessageHandler)
 
@@ -127,7 +148,7 @@ Manages `/tell`・`/reply` state. Two `ConcurrentHashMap`s, `lastMessager` / `la
 
 ### Channel chat (ChannelMessageHandler)
 
-`sendChannelMessage()` resolves the active channel via `channelManager.getPlayerChannelContext()` (doing nothing if absent), then delivers to spies (excluding the sender and members) → delivers to all channel members plus a receiver notification sound → writes an NDJSON log via the engine's `ChannelMessageLogEntry.create()` when logging is enabled.
+`sendChannelMessage()` takes the ID of the channel the message was written for and checks that the sender is still a member. If not, or if the channel is gone, it delivers nothing and `PlayerChatListener` tells only the sender. A sender who merely switched channels or disconnected is still a member, so the message goes to the original channel. It then delivers to spies (excluding the sender and members) → delivers to all channel members plus a receiver notification sound → writes an NDJSON log via the engine's `ChannelMessageLogEntry.create()` when logging is enabled.
 
 Channel state itself is managed by the `chat/channel` package.
 
@@ -138,7 +159,7 @@ Channel state itself is managed by the `chat/channel` package.
 
 ## Listener registration
 
-- `EventListenerRegistry` (`object`) — `SpyPermissionManager` and `PlayerPresenceListener` are always registered; `PlayerChatListener` is registered only when channel / velocity cross-server / romaji is enabled (Feature Gating again)
+- `EventListenerRegistry` (`object`) — `SpyPermissionManager` and `PlayerPresenceListener` are always registered; `PlayerChatListener` is registered only when channel / velocity cross-server / romaji is enabled (Feature Gating again). `ChannelChatGate` is opened only when channel chat is enabled
 - `PlayerPresenceListener` — on Join: update notification, nightly warning, active-channel restoration notice; on Quit: clear DM references, deactivate the active channel, and save settings
 - `SpyPermissionManager` (`object : Listener`) — caches holders of the `Spy` permission (rebuilt from every online player at registration, then updated per joining/quitting player) and re-checks the permission before each copy; referenced by the DM and channel handlers
 
