@@ -21,6 +21,7 @@ object EventListenerRegistry {
      * @param services The initialized services
      * @param configuration The plugin configuration
      * @param updateAvailable Atomic flag for update availability
+     * @param channelChatGate Gate reserved in `onLoad`, opened or withdrawn here
      * @param debug Debug logger passed to the listeners that report their routing decisions
      */
     fun registerAll(
@@ -28,6 +29,7 @@ object EventListenerRegistry {
         services: ServiceContainer,
         configuration: LunaticChatConfiguration,
         updateAvailable: AtomicBoolean,
+        channelChatGate: ChannelChatGate,
         debug: DebugLogger = DebugLogger.Disabled,
     ) {
         val pluginManager = plugin.server.pluginManager
@@ -46,6 +48,12 @@ object EventListenerRegistry {
             plugin,
         )
 
+        if (services.channelManager != null && services.channelMessageHandler != null) {
+            channelChatGate.open(services.channelManager)
+        } else {
+            channelChatGate.close()
+        }
+
         // Register chat listener when channel chat, velocity cross-server chat, or Japanese conversion is enabled
         val shouldRegisterChatListener =
             (
@@ -63,9 +71,11 @@ object EventListenerRegistry {
                 PlayerChatListener(
                     channelManager = services.channelManager,
                     channelMessageHandler = services.channelMessageHandler,
+                    channelChatGate = channelChatGate,
                     romajiConverter = services.romajiConverter,
                     settingsManager = services.playerSettingsManager,
                     crossServerChatManager = services.crossServerChatManager,
+                    languageManager = services.languageManager,
                     debug = debug,
                 ),
                 plugin,

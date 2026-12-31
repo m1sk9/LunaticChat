@@ -476,14 +476,22 @@ class ChannelManager(
      */
     fun getPlayerChannelContext(playerId: UUID): ChannelContext? {
         val channelId = activeChannels[playerId] ?: return null
-        val channel = channelsCache[channelId]
-        val members = membersCache[channelId]?.toList()
+        getChannelContext(channelId)?.let { return it }
 
-        if (channel == null || members == null) {
-            activeChannels.remove(playerId)
-            saveToStorage()
-            return null
-        }
+        activeChannels.remove(playerId)
+        saveToStorage()
+        return null
+    }
+
+    /**
+     * Gets the full channel context (channel and members) of a channel.
+     *
+     * @param channelId The ID of the channel.
+     * @return The ChannelContext of the channel or null if it does not exist.
+     */
+    fun getChannelContext(channelId: String): ChannelContext? {
+        val channel = channelsCache[channelId] ?: return null
+        val members = membersCache[channelId]?.toList() ?: return null
 
         return ChannelContext(
             channel = channel,

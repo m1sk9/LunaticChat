@@ -177,6 +177,9 @@ channel:
     playerLeft: "{player} left {channel}"
     playerKicked: "{player} was kicked from {channel} by {kicker}"
     playerBanned: "{player} was banned from {channel} by {banner}"
+  undelivered:
+    notMember: "Your message was not delivered: you are no longer a member of {channel}"
+    channelNotFound: "Your message was not delivered: {channel} no longer exists"
   invite:
     success: "Invited {player} to {channel}. The invitation expires in {minutes} minutes"
     noActiveChannel: "You don't have an active channel"

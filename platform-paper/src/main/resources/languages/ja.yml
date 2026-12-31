@@ -177,6 +177,9 @@ channel:
     playerLeft: "{player}がチャンネル {channel} から退出しました"
     playerKicked: "{player}は{kicker}によってチャンネル {channel} から追放されました"
     playerBanned: "{player}は{banner}によってチャンネル {channel} から永久追放されました"
+  undelivered:
+    notMember: "メッセージは送信されませんでした。あなたはチャンネル {channel} のメンバーではなくなっています"
+    channelNotFound: "メッセージは送信されませんでした。チャンネル {channel} は既に存在しません"
   invite:
     success: "{player}をチャンネル {channel} に招待しました．招待は{minutes}分で失効します"
     noActiveChannel: "アクティブなチャンネルがありません"
