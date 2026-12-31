@@ -10,7 +10,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-@Suppress("UnstableApiUsage")
 class WithAliasesTest {
     /**
      * Test helper that exposes the protected [LunaticCommand.withAliases] method.

@@ -21,7 +21,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-@Suppress("UnstableApiUsage")
 class ReloadCommandTest {
     private val startup = TestUtils.createTestConfiguration()
     private val holder = MessageFormatHolder(startup.messageFormat)
