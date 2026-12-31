@@ -18,6 +18,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -441,6 +443,30 @@ class ChannelManagerTest {
         val updatedMember = members.find { it.playerId == memberId }
         assertNotNull(updatedMember)
         assertEquals(ChannelRole.MODERATOR, updatedMember.role)
+    }
+
+    @Test
+    fun `a member never disappears from the channel while their role changes`() {
+        val (manager, _, _) = createManager()
+        val memberId = createTestUUID(2)
+        manager.createChannel(createTestChannel(id = "role-ch", name = "Channel", ownerId = createTestUUID(1)))
+        manager.addMember("role-ch", memberId, ChannelRole.MEMBER)
+        val changing = AtomicBoolean(true)
+
+        val writer =
+            thread {
+                repeat(5_000) {
+                    manager.updateMemberRole("role-ch", memberId, if (it % 2 == 0) ChannelRole.MODERATOR else ChannelRole.MEMBER)
+                }
+                changing.set(false)
+            }
+        var missing = 0
+        while (changing.get()) {
+            if (manager.getChannelContext("role-ch")!!.members.none { it.playerId == memberId }) missing++
+        }
+        writer.join()
+
+        assertEquals(0, missing)
     }
 
     @Test

@@ -382,11 +382,11 @@ class ChannelManager(
             membersCache[channelId]
                 ?: return Result.failure(ChannelNotFoundException(channelId))
 
-        val member = members.find { it.playerId == playerId } ?: return Result.failure(ChannelNotFoundException(channelId))
+        if (members.none { it.playerId == playerId }) return Result.failure(ChannelNotFoundException(channelId))
 
-        // Update member role
-        members.remove(member)
-        members.add(member.copy(role = newRole))
+        // Not removed and added back: chat is delivered on other threads, and a message sent in
+        // between would be refused because its sender is not a member.
+        members.replaceAll { if (it.playerId == playerId) it.copy(role = newRole) else it }
 
         saveToStorage()
         return Result.success(Unit)
