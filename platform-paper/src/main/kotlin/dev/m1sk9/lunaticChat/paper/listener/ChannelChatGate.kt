@@ -46,9 +46,9 @@ class ChannelChatGate(
 
     // Not keyed by player: Paper posts both events for one message back to back on one thread, so the
     // next message on that thread replaces whatever a legacy event without a successor left behind.
-    // Not a stack either, although a plugin that makes one player chat from within another's
-    // PlayerChatEvent loses the outer message: a leftover looks the same as an outer message, so it
-    // would be kept and could later lift the cancellation of an unrelated one.
+    // Not a stack either, although the outer message is lost when a plugin makes someone else chat, or
+    // posts a legacy event for them, before the outer AsyncChatEvent: a leftover looks the same as an
+    // outer message, so it would be kept and could later lift the cancellation of an unrelated one.
     private val held = ThreadLocal<Held?>()
 
     private val releaseListener =

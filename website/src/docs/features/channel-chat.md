@@ -55,7 +55,7 @@ The `!` and any space following it are stripped before the message is sent, so i
 The server decides where a message goes when it starts processing it, not when you send it. If you leave the channel, or are kicked or banned from it, while the message is being processed, the message is discarded and only you are told. The same applies when the channel is deleted. If you only switch channels, the message still goes to the channel that was active when processing started.
 
 > [!WARNING]
-> Messages from one player are processed one at a time. If you send several in a row, the later ones wait, for example while Japanese conversion runs. A waiting message goes wherever you are when its turn comes: if you have left the channel or been removed from it, and no other channel is active, it goes to **global chat**. If you have switched channels, it goes to the new channel.
+> Messages from one player are processed one at a time. If you send several in a row, the later ones wait, for example while Japanese conversion runs. A waiting message goes wherever you are when its turn comes: if you have left the channel or been removed from it, or the channel has been deleted, and no other channel is active, it goes to **global chat**. If you have switched channels, it goes to the new channel.
 
 ## Other Chat Plugins
 

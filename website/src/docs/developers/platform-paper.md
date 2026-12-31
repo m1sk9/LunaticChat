@@ -136,7 +136,7 @@ What remains visible or broken:
 
 - Listeners on `AsyncPlayerChatEvent` below `MONITOR`, or at `MONITOR` but registered before LunaticChat, can still read channel messages
 - A mute that cancels at `MONITOR` after LunaticChat, or on Paper's synchronous `PlayerChatEvent`, does not stop channel chat, and a filter there does not apply if it uses `ignoreCancelled = true`
-- If a plugin calls `Player#chat` on the server thread and another plugin makes someone else chat from within the resulting `PlayerChatEvent`, the outer channel message is lost. It does not leak
+- If a plugin makes someone else chat, or posts an `AsyncPlayerChatEvent` for them, on the same thread between steps 1 and 2 of a channel message, that channel message is lost without a notice. It does not leak. An `AsyncPlayerChatEvent` listener at `MONITOR` that runs after LunaticChat can cause this for any message; a `PlayerChatEvent` listener can only when the channel message itself came from `Player#chat` on the server thread
 
 `ChannelChatGate` can be deleted once Paper removes `AsyncPlayerChatEvent`.
 

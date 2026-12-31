@@ -136,7 +136,7 @@ Paper は，非推奨の `AsyncPlayerChatEvent` を `MONITOR` まで配り終え
 
 - `AsyncPlayerChatEvent` を `MONITOR` より前で聞くプラグインと，`MONITOR` でも LunaticChat より先に登録されたプラグインには，チャンネルのメッセージが見える
 - `MONITOR` で LunaticChat より後にキャンセルするミュートと，Paper の同期イベント `PlayerChatEvent` でのミュートは，チャンネルチャットを止められない．同じ場所で動くフィルターも，`ignoreCancelled = true` なら効かない
-- プラグインがサーバースレッドで `Player#chat` を呼び，その `PlayerChatEvent` の中で別のプラグインが別の人に発言させると，外側のチャンネルメッセージは失われる．漏れることはない
+- チャンネルメッセージの手順 1 と手順 2 の間に，プラグインが同じスレッドで別の人に発言させるか，別の人の `AsyncPlayerChatEvent` を発火すると，元のチャンネルメッセージは通知なしに失われる．漏れることはない．`MONITOR` で LunaticChat より後に動く `AsyncPlayerChatEvent` のリスナーなら，どのメッセージでも起こりうる．`PlayerChatEvent` のリスナーで起きるのは，元のメッセージがサーバースレッドの `Player#chat` によるものだったときだけ
 
 Paper が `AsyncPlayerChatEvent` を削除したら，`ChannelChatGate` ごと削除できます．
 
