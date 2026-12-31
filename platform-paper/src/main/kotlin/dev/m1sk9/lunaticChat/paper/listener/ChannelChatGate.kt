@@ -11,10 +11,8 @@ import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.RegisteredListener
 import java.util.UUID
 
-/** A leading `!` sends a message to global chat even while a channel is active. */
 internal const val GLOBAL_PREFIX = '!'
 
-/** Where a chat message goes, decided once per message. */
 internal sealed interface ChatRoute {
     data object Global : ChatRoute
 
@@ -48,6 +46,9 @@ class ChannelChatGate(
 
     // Not keyed by player: Paper posts both events for one message back to back on one thread, so the
     // next message on that thread replaces whatever a legacy event without a successor left behind.
+    // Not a stack either, although a plugin that makes one player chat from within another's
+    // PlayerChatEvent loses the outer message: a leftover looks the same as an outer message, so it
+    // would be kept and could later lift the cancellation of an unrelated one.
     private val held = ThreadLocal<Held?>()
 
     private val releaseListener =
@@ -65,22 +66,13 @@ class ChannelChatGate(
      * Not done through PluginManager, which refuses listeners before `onEnable`. Registering there
      * would let a plugin enabled earlier cancel first, and the release would undo its mute.
      */
-    fun reserveRelease() {
-        val handlers = AsyncChatEvent.getHandlerList()
-        if (releaseListener !in handlers.registeredListeners) handlers.register(releaseListener)
-    }
-
-    fun open(channelManager: ChannelManager) {
-        // Disabling a plugin drops its listeners, and enabling it again does not repeat onLoad.
-        reserveRelease()
-        registerHold(channelManager)
-    }
+    fun reserveRelease() = AsyncChatEvent.getHandlerList().register(releaseListener)
 
     /** Withdraws [reserveRelease], for a server that turns out not to use channel chat. */
     fun close() = AsyncChatEvent.getHandlerList().unregister(releaseListener)
 
     @Suppress("DEPRECATION")
-    private fun registerHold(channelManager: ChannelManager) {
+    fun open(channelManager: ChannelManager) {
         plugin.server.pluginManager.registerEvent(
             AsyncPlayerChatEvent::class.java,
             this,

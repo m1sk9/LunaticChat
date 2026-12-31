@@ -343,19 +343,6 @@ class ChannelChatRoutingTest {
         assertTrue(listeners.none { it.plugin == unused })
     }
 
-    @Test
-    fun `a gate opened again after its plugin was disabled still releases`() {
-        AsyncChatEvent.getHandlerList().registeredListeners.filter { it.plugin == plugin && it.listener === gate }.forEach {
-            AsyncChatEvent.getHandlerList().unregister(it)
-        }
-        AsyncPlayerChatEvent.getHandlerList().unregister(plugin)
-
-        gate.open(channels)
-        chat(alice, "secret")
-
-        assertEquals(1, bob.channelMessages("secret"))
-    }
-
     private fun chat(
         player: Player,
         message: String,
